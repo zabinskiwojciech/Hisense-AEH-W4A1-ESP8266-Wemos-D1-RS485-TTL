@@ -1,0 +1,157 @@
+# Klimatyzator Hisense zamiast modulu AEH-W4A1
+# Wemos D1 mini (ESP8266) + konwerter HW-0519 (automatyczny kierunek, bez DE/RE)
+# Komponent: https://github.com/pslawinski/esphome_airconintl
+
+substitutions:
+  device_name: klima-hisense
+  friendly_name: Klima Hisense
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+
+esp8266:
+  board: d1_mini
+
+# UART0 (TX/RX) jest zajety przez magistrale klimy - logi tylko przez Wi-Fi
+logger:
+  level: DEBUG
+  baud_rate: 0
+
+api:
+  encryption:
+    key: !secret klima_api_key
+  reboot_timeout: 0s        # nie restartuj, gdy Home Assistant jest wylaczony
+
+ota:
+  - platform: esphome
+    password: !secret klima_ota_password
+
+# ESP sam ponawia laczenie z Wi-Fi. Celowo bez "ap:" (brak trybu parowania).
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+# ESPHome sam pobiera komponent z GitHuba - nie trzeba zadnych folderow
+external_components:
+  - source:
+      type: git
+      url: https://github.com/pslawinski/esphome_airconintl
+      ref: 153540ccb264a45db2d49d5640b80c220dba995f
+    components: [airconintl]
+
+uart:
+  id: magistrala
+  tx_pin: GPIO1             # pin TX
+  rx_pin: GPIO3             # pin RX
+  baud_rate: 9600
+
+climate:
+  - platform: airconintl
+    id: klima
+    name: "Klimatyzator"
+    uart_id: magistrala
+    temperature_unit: "C"
+    indoor_pipe_temperature:
+      name: "Temperatura parownika"
+    outdoor_temperature:
+      name: "Temperatura zewnętrzna"
+    outdoor_condenser_temperature:
+      name: "Temperatura skraplacza"
+    compressor_exhaust_temperature:
+      name: "Temperatura tłoczenia sprężarki"
+    target_exhaust_temperature:
+      name: "Temperatura tłoczenia zadana"
+    compressor_frequency:
+      id: sprezarka_hz
+      name: "Sprężarka częstotliwość"
+    compressor_frequency_setting:
+      name: "Sprężarka częstotliwość zadana"
+    compressor_frequency_send:
+      name: "Sprężarka częstotliwość wysłana"
+    humidity_status:
+      name: "Wilgotność w pokoju"
+      filters:
+        - lambda: |-
+            if (x < 0 || x > 100) return {};
+            return x;
+    humidity_setpoint:
+      name: "Wilgotność zadana"
+      filters:
+        - lambda: |-
+            if (x < 0 || x > 100) return {};
+            return x;
+
+sensor:
+  - platform: template
+    name: "Temperatura w pokoju"
+    unit_of_measurement: "°C"
+    device_class: temperature
+    state_class: measurement
+    accuracy_decimals: 0
+    update_interval: 30s
+    lambda: |-
+      return id(klima).current_temperature;
+  - platform: wifi_signal
+    name: "Sygnał Wi-Fi"
+    update_interval: 60s
+  - platform: uptime
+    name: "Czas pracy"
+
+binary_sensor:
+  - platform: template
+    name: "Sprężarka pracuje"
+    device_class: running
+    lambda: |-
+      return id(sprezarka_hz).state > 0;
+
+text_sensor:
+  - platform: wifi_info
+    ip_address:
+      name: "Adres IP"
+
+button:
+  - platform: restart
+    name: "Restart ESP"
+  - platform: template
+    name: "Wyświetlacz włącz"
+    icon: mdi:lightbulb-on
+    on_press:
+      - lambda: |-
+          id(magistrala).write_array(::display_on, sizeof(::display_on));
+  - platform: template
+    name: "Wyświetlacz wyłącz"
+    icon: mdi:lightbulb-off
+    on_press:
+      - lambda: |-
+          id(magistrala).write_array(::display_off, sizeof(::display_off));
+  - platform: template
+    name: "Tryb nocny 1"
+    icon: mdi:sleep
+    on_press:
+      - lambda: |-
+          id(magistrala).write_array(::sleep_1, sizeof(::sleep_1));
+  - platform: template
+    name: "Tryb nocny 2"
+    icon: mdi:sleep
+    on_press:
+      - lambda: |-
+          id(magistrala).write_array(::sleep_2, sizeof(::sleep_2));
+  - platform: template
+    name: "Tryb nocny 3"
+    icon: mdi:sleep
+    on_press:
+      - lambda: |-
+          id(magistrala).write_array(::sleep_3, sizeof(::sleep_3));
+  - platform: template
+    name: "Tryb nocny 4"
+    icon: mdi:sleep
+    on_press:
+      - lambda: |-
+          id(magistrala).write_array(::sleep_4, sizeof(::sleep_4));
+  - platform: template
+    name: "Tryb nocny wyłącz"
+    icon: mdi:sleep-off
+    on_press:
+      - lambda: |-
+          id(magistrala).write_array(::sleep_off, sizeof(::sleep_off));
